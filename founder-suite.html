@@ -1046,6 +1046,14 @@ button:focus-visible,a:focus-visible,input:focus-visible{outline:2px solid var(-
 <button id="founderGate2Run" type="button" disabled style="padding:10px;background:#152431;color:#f4efe5;border:1px solid rgba(99,217,255,.35);cursor:pointer">Run read-only preflight</button>
 <pre id="founderGate2Output" aria-live="polite" style="white-space:pre-wrap;overflow:auto;max-height:240px;margin-top:10px;padding:10px;background:#05080c">No preflight run.</pre>
 <p class="detail-text">Read-only check. It records no approval and authorizes no deployment. PCC verifies the signed-in Supabase identity against the Founder mapping.</p>
+</div><div class="section-card" id="projectCanonPanel">
+<div class="section-label">Project Infrastructure · Founder decision</div>
+<p class="detail-text">Replace the draft governing reference on the existing 15 Project Infrastructure assignments with Phoenix OS Systems Building Protocol V2, Systems Command Workforce Roster 004, and Systems Certification Workflow. Preserve the retired bridge reference as historical lineage only.</p>
+<p class="detail-text">Installed revision: PR #53 · b7731434d8430c34ba533575a49ac9d1c98c278d · migration 20261230191452. This does not authorize deployment, commercial release, independent assurance, or Certification.</p>
+<label class="detail-text" style="display:block;margin:12px 0"><input id="projectCanonConfirm" type="checkbox"> I authorize only the above reconciliation for this exact revision.</label>
+<button id="projectCanonApprove" type="button" disabled style="padding:10px;background:#152431;color:#f4efe5;border:1px solid rgba(198,161,91,.4);cursor:pointer">Record Founder decision</button>
+<p id="projectCanonStatus" class="detail-text" role="status">Sign in using the Systems Founder identity above.</p>
+<pre id="projectCanonOutput" aria-live="polite" style="white-space:pre-wrap;overflow:auto;max-height:240px;margin-top:10px;padding:10px;background:#05080c">No decision submitted.</pre>
 </div><div class="section-card"><div class="section-label">Direct Access</div><a class="suite-route" href="command-floor.html#command-chamber">Speak to NACE →</a><a class="suite-route" href="command-floor.html#office-registry">Visit office floors →</a></div></div></aside></div><script>
 (()=>{'use strict';
 const token=sessionStorage.getItem('pccEntrySession'),$=id=>document.getElementById(id);
