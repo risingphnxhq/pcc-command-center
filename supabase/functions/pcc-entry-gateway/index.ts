@@ -1,3 +1,4 @@
+import { verifyFounderDecisionIdentity } from "./founder-decision-identity.mjs";
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "jsr:@supabase/supabase-js@2";
 
@@ -115,6 +116,30 @@ Deno.serve(async (request) => {
     if (bindingError) return reply({ error: "PRIVATE_IDENTITY_NOT_CONFIGURED" }, 503);
     if (authorized !== true) return reply({ error: "FOUNDER_IDENTITY_REQUIRED" }, 403);
     return reply({ session: await issueFounderPrivate(signingKey, data.user.id), expires_in: 1800 }, 200);
+  }
+  if (path === "founder-decision-identity" && request.method === "POST") {
+    const entry = (request.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "");
+    if (!await valid(entry, signingKey)) return reply({ error: "ENTRY_REQUIRED" }, 401);
+    const corporateUrl = Deno.env.get("SUPABASE_URL");
+    const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+    const publishable = Deno.env.get("SUPABASE_ANON_KEY") || Deno.env.get("SUPABASE_PUBLISHABLE_KEY");
+    if (!corporateUrl || !serviceKey || !publishable) return reply({ error: "PRIVATE_IDENTITY_NOT_CONFIGURED" }, 503);
+    const admin = createClient(corporateUrl, serviceKey, { auth: { persistSession: false } });
+    const individual = (request.headers.get("X-PCC-Individual-Authorization") || "").replace(/^Bearer\s+/i, "");
+    if (Number(request.headers.get("Content-Length") || 0) > 4096) return reply({ error: "REQUEST_TOO_LARGE" }, 413);
+    let intent: unknown;
+    try { const raw = await request.text(); if (raw.length > 4096) return reply({ error: "REQUEST_TOO_LARGE" }, 413); intent = JSON.parse(raw); }
+    catch { return reply({ error: "INVALID_REQUEST" }, 400); }
+    const result = await verifyFounderDecisionIdentity({
+      individual, intent, issuer: corporateUrl + "/auth/v1", now: Date.now(),
+      getUser: async (jwt: string) => { const {data,error} = await admin.auth.getUser(jwt); return error ? null : data.user; },
+      checkSession: async (subject: string, session: string) => {
+        const individualClient = createClient(corporateUrl, publishable, {auth:{persistSession:false,autoRefreshToken:false},global:{headers:{Authorization:"Bearer "+individual}}});
+        const {data,error} = await individualClient.rpc("pcc_founder_decision_session_active_v1");
+        return !error && data === true;
+      }
+    });
+    return reply(result.body, result.status);
   }
   const isReadRoute = request.method === "GET" && ["snapshot", "mission"].includes(path || "");
   const isNaceAgendaRoute = request.method === "GET" && path === "nace-agenda";
