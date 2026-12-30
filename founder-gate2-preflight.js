@@ -56,4 +56,40 @@ run.addEventListener('click',async()=>{
 });
 client.auth.onAuthStateChange(()=>setTimeout(refreshSession,0));
 refreshSession();
+// Separate, explicit, revision-bound Founder decision. Never use Gate 2 approval as authority.
+const canonConfirm=$('projectCanonConfirm'),canonApprove=$('projectCanonApprove'),canonStatus=$('projectCanonStatus'),canonOutput=$('projectCanonOutput');
+if(canonConfirm&&canonApprove&&canonStatus&&canonOutput){
+  const reference='Founder approval: Project Infrastructure canon reconciliation; PR #53 b7731434d8430c34ba533575a49ac9d1c98c278d; production migration 20261230191452; preserve retired bridge lineage; 15 existing assignments only';
+  let busy=false,recorded=false,sessionReady=false;
+  const updateButton=()=>{canonApprove.disabled=busy||recorded||!sessionReady||!canonConfirm.checked};
+  async function refreshCanonSession(){
+    try{
+      const {data,error}=await client.auth.getSession();
+      sessionReady=!error&&!!data?.session?.access_token;
+      if(!busy&&!recorded)canonStatus.textContent=sessionReady?'Session found. PCC will verify Founder identity and the exact governing scope server-side.':'Sign in using the Systems Founder identity above.';
+    }catch{sessionReady=false;if(!busy&&!recorded)canonStatus.textContent='Systems session unavailable.'}
+    updateButton();
+  }
+  canonConfirm.addEventListener('change',updateButton);
+  canonApprove.addEventListener('click',async()=>{
+    if(busy||recorded||!sessionReady||!canonConfirm.checked)return;
+    busy=true;updateButton();
+    canonStatus.textContent='Submitting the exact Founder decision to PCC…';
+    try{
+      const {data:session,error:sessionError}=await client.auth.getSession();
+      if(sessionError||!session?.session?.access_token)throw Error('FOUNDER_SESSION_REQUIRED');
+      const {data,error}=await client.rpc('pcc_founder_reconcile_project_persona_canon_v1',{p_approval_reference:reference});
+      if(error)throw error;
+      if(!data||!['RECONCILED','ALREADY_RECONCILED'].includes(data.status)||data.mission_count!==15||!data.receipt_id||data.deployment_authorized!==false)throw Error('UNVERIFIED_PCC_RESPONSE');
+      recorded=true;
+      canonOutput.textContent=JSON.stringify({status:data.status,receipt_id:data.receipt_id,mission_count:data.mission_count,deployment_authorized:false},null,2);
+      canonStatus.textContent='PCC returned a durable Founder decision receipt for 15 assignments. Independent verification remains required.';
+    }catch(error){
+      canonConfirm.checked=false;
+      canonOutput.textContent=String(error?.message||'DECISION_FAILED').slice(0,300);
+      canonStatus.textContent='PCC did not return a verified success receipt. Check the result before retrying.';
+    }finally{busy=false;await refreshCanonSession()}
+  });
+  client.auth.onAuthStateChange(()=>setTimeout(refreshCanonSession,0));refreshCanonSession();
+}
 })();
