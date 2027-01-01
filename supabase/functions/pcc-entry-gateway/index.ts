@@ -132,6 +132,7 @@ Deno.serve(async (request) => {
     catch { return reply({ error: "INVALID_REQUEST" }, 400); }
     const result = await verifyFounderDecisionIdentity({
       individual, intent, issuer: corporateUrl + "/auth/v1", now: Date.now(),
+      onDiagnostic: (code: string) => console.info("PCC_FOUNDER_IDENTITY_CHECK", code),
       getUser: async (jwt: string) => { const {data,error} = await admin.auth.getUser(jwt); return error ? null : data.user; },
       checkSession: async (subject: string, session: string) => {
         const individualClient = createClient(corporateUrl, publishable, {auth:{persistSession:false,autoRefreshToken:false},global:{headers:{Authorization:"Bearer "+individual}}});
