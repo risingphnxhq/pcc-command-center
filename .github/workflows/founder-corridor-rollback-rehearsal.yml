@@ -1,0 +1,62 @@
+name: Founder corridor scoped rollback rehearsal
+on:
+  push:
+    branches: ['cse/founder-corridor-recovery-rehearsal-20270101']
+    paths: ['.github/workflows/founder-corridor-rollback-rehearsal.yml']
+permissions:
+  contents: read
+jobs:
+  recovery:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: pcc_test
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres -d pcc_test"
+          --health-interval 5s --health-timeout 5s --health-retries 12
+    env:
+      PGHOST: localhost
+      PGPORT: 5432
+      PGUSER: postgres
+      PGPASSWORD: postgres
+      PGDATABASE: pcc_test
+    steps:
+      - uses: actions/checkout@v4
+      - name: Isolated exact-source install and rollback
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd supabase/decision-corridor
+          python3 - <<'PY'
+          from pathlib import Path
+          source = Path('founder-session-acceptance.sql').read_text()
+          marker = r'\ir founder-session-verifier.sql'
+          assert source.count(marker)==1
+          Path('rehearsal-baseline.sql').write_text(source.split(marker)[0])
+          PY
+          psql -v ON_ERROR_STOP=1 -f rehearsal-baseline.sql
+          cd ../..
+          cat > /tmp/rollback.sql <<'ROLLBACK'
+          begin;
+          drop function public.pcc_founder_decision_session_active_v1();
+          drop function pcc_founder_decision_private.session_active_v1();
+          drop schema pcc_founder_decision_private;
+          commit;
+          ROLLBACK
+          echo '6529b58198a1570bcdd082ac44d9e6e09ecc9c62e75dfc4c85794fe8749ff8dc  /tmp/rollback.sql' | sha256sum -c -
+          snapshot() {
+            pg_dump --no-password --format=plain | python3 -c 'import sys; print("".join(l for l in sys.stdin if not l.startswith(("\\restrict ", "\\unrestrict "))),end="")'
+          }
+          snapshot >/tmp/before.sql
+          psql -v ON_ERROR_STOP=1 -f supabase/decision-corridor/founder-session-verifier.sql
+          test "$(psql -Atc "select to_regnamespace('pcc_founder_decision_private') is not null")" = t
+          psql -v ON_ERROR_STOP=1 -f /tmp/rollback.sql
+          test "$(psql -Atc "select to_regnamespace('pcc_founder_decision_private') is null")" = t
+          snapshot >/tmp/after.sql
+          cmp /tmp/before.sql /tmp/after.sql
+          echo 'PASS: exact pre-decision rollback; fixture database schema, ACLs and data match before and after'
+          
